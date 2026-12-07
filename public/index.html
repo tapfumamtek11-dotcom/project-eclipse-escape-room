@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Eclipse — Educational Escape-Room Engine</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="ambient-bg"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <h1>PROJECT ECLIPSE</h1>
+        <p class="brand-sub">AI-Orchestrated Educational Escape Room</p>
+      </div>
+    </div>
+    <div class="topbar-actions" id="session-controls" hidden>
+      <span class="pill pill-amber" id="hud-moves">Moves: 0</span>
+      <span class="pill pill-plum" id="hud-rooms">Rooms: 0/5</span>
+      <button class="btn btn-ghost" id="btn-assessment" type="button">Learning Report</button>
+      <button class="btn btn-ghost" id="btn-dev-inspector" type="button">Dev Inspector</button>
+      <button class="btn btn-danger-ghost" id="btn-restart" type="button">Restart</button>
+    </div>
+  </header>
+
+  <!-- Landing / Topic Selection Page (Centered on ref....priority.gif) -->
+  <main id="view-landing" class="landing-shell">
+    <section class="hero-card">
+      <div class="hero-visual">
+        <div class="frame-glow">
+          <img src="/assets/ref-priority.gif" alt="Project Eclipse Sanctuary Room" class="hero-gif" />
+        </div>
+        <div class="ref-strip">
+          <img src="/assets/ref.webp" alt="Sunset Village Reference" />
+          <img src="/assets/ref2.webp" alt="Stone Overlook Reference" />
+          <img src="/assets/ref3.webp" alt="Archive Study Reference" />
+        </div>
+      </div>
+
+      <div class="hero-content">
+        <span class="eyebrow">ZIMSEC O-LEVEL • 5-CHAMBER ADVENTURE</span>
+        <h2>Step Inside the Study. Unlock Five Chambers of Knowledge.</h2>
+        <p class="hero-desc">
+          Explore atmospheric rooms, inspect objects, gather clues, and solve source-grounded puzzles
+          using natural-language commands—backed by deterministic state &amp; persistent memory.
+        </p>
+
+        <div class="setup-form">
+          <label class="field-label" for="player-name-input">Explorer Name</label>
+          <input id="player-name-input" type="text" maxlength="40" placeholder="e.g. Tariro" value="Explorer" />
+
+          <label class="field-label">Choose Your Adventure Topic</label>
+          <div id="topic-grid" class="topic-grid"></div>
+
+          <div class="landing-buttons">
+            <button id="btn-start-game" class="btn btn-primary" type="button">Begin Adventure</button>
+            <button id="btn-resume-game" class="btn btn-secondary" type="button" hidden>Resume Saved Session</button>
+          </div>
+          <p id="landing-error" class="error-banner" hidden></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Main Adventure View -->
+  <main id="view-game" class="game-shell" hidden>
+    <!-- 5-Room Progress Stepper -->
+    <nav class="room-stepper" id="room-stepper" aria-label="Room progression"></nav>
+
+    <div class="game-grid">
+      <!-- Left/Center: Scene, Puzzle, Narrative Log & Command Input -->
+      <section class="stage-column">
+        <article class="scene-card">
+          <div class="scene-banner">
+            <img id="scene-image" src="/assets/ref-priority.gif" alt="Current Chamber" class="scene-img" />
+            <div class="scene-overlay">
+              <span class="scene-badge" id="room-badge">Chamber 1 of 5</span>
+              <h2 id="room-title">1. Awakening Courtyard</h2>
+              <p id="room-subtitle" class="scene-subtitle"></p>
+            </div>
+          </div>
+
+          <div class="scene-body">
+            <p id="room-description" class="room-description"></p>
+
+            <div class="objects-bar">
+              <span class="section-mini-label">Interactive Objects (click to inspect / collect):</span>
+              <div id="objects-list" class="objects-chips"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Active Puzzle Box -->
+        <section class="puzzle-card" id="puzzle-card">
+          <div class="puzzle-header">
+            <div>
+              <span class="section-mini-label">ACTIVE CHALLENGE</span>
+              <h3 id="puzzle-title">The Mortarless Gate</h3>
+            </div>
+            <div class="puzzle-meta">
+              <span class="pill" id="puzzle-status-pill">Active</span>
+              <span class="pill" id="puzzle-hint-pill">Hints: 0/4</span>
+            </div>
+          </div>
+          <p id="puzzle-prompt" class="puzzle-prompt"></p>
+          <div class="puzzle-actions">
+            <button id="btn-request-hint" class="btn btn-secondary btn-sm" type="button">Request Progressive Hint</button>
+          </div>
+        </section>
+
+        <!-- Narrative History & Command Input -->
+        <section class="console-card">
+          <div id="narrative-log" class="narrative-log" aria-live="polite"></div>
+
+          <div class="quick-commands">
+            <button class="chip-cmd" data-cmd="look around" type="button">Look around</button>
+            <button class="chip-cmd" data-cmd="inventory" type="button">Inventory</button>
+            <button class="chip-cmd" data-cmd="show clues" type="button">Clue Journal</button>
+            <button class="chip-cmd" data-cmd="objective" type="button">Objective</button>
+            <button class="chip-cmd" data-cmd="help" type="button">Help</button>
+          </div>
+
+          <form id="command-form" class="command-form">
+            <input
+              id="command-input"
+              type="text"
+              maxlength="400"
+              autocomplete="off"
+              placeholder='Type a natural command (e.g. "inspect granite wall", "hint", or your answer)...'
+            />
+            <button id="btn-send-cmd" class="btn btn-primary" type="submit">Send</button>
+          </form>
+          <p id="game-error" class="error-banner" hidden></p>
+        </section>
+      </section>
+
+      <!-- Right Sidebar: Objective, Inventory, Clue Journal -->
+      <aside class="sidebar-column">
+        <section class="panel-card">
+          <h3>Current Objective</h3>
+          <p id="sidebar-objective" class="muted-text"></p>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>Inventory</h3>
+            <span class="count-badge" id="inventory-count">0</span>
+          </div>
+          <ul id="inventory-list" class="item-list"></ul>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>Clue Journal</h3>
+            <span class="count-badge" id="clue-count">0</span>
+          </div>
+          <ul id="clue-list" class="clue-list"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Modal: Learning Assessment Report -->
+  <dialog id="modal-assessment" class="eclipse-modal">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <h2>Learning Assessment Report</h2>
+        <button class="btn btn-ghost btn-sm" id="close-assessment" type="button">Close</button>
+      </div>
+      <div id="assessment-body" class="modal-body"></div>
+    </div>
+  </dialog>
+
+  <!-- Modal: Protected Developer State Inspector -->
+  <dialog id="modal-inspector" class="eclipse-modal">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <h2>Developer State Inspector</h2>
+        <button class="btn btn-ghost btn-sm" id="close-inspector" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="token-row">
+          <input id="dev-token-input" type="password" placeholder="Enter developer token (e.g. eclipse-dev-local)" />
+          <button id="btn-fetch-inspect" class="btn btn-primary btn-sm" type="button">Inspect State</button>
+        </div>
+        <pre id="inspector-output" class="inspector-pre">Enter developer token and click Inspect State.</pre>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/js/app.js" type="module"></script>
+</body>
+</html>
