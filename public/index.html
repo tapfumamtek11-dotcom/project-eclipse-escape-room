@@ -28,6 +28,7 @@
       <span class="pill pill-amber" id="hud-moves">Moves: 0</span>
       <span class="pill pill-plum" id="hud-rooms">Rooms: 0/5</span>
       <button class="btn btn-ghost" id="btn-home" type="button">Topics</button>
+      <button class="btn btn-ghost" id="btn-quest-board" type="button">Quest Board</button>
       <button class="btn btn-ghost" id="btn-assessment" type="button">Learning Report</button>
       <button class="btn btn-ghost" id="btn-dev-inspector" type="button">Dev Inspector</button>
       <button class="btn btn-danger-ghost" id="btn-restart" type="button">Restart</button>
@@ -110,12 +111,18 @@
             </div>
             <div class="puzzle-meta">
               <span class="pill" id="puzzle-status-pill">Active</span>
+              <span class="pill" id="puzzle-question-state">AWAITING_ANSWER</span>
+              <span class="pill" id="puzzle-attempts-pill">Attempts: 0</span>
               <span class="pill" id="puzzle-hint-pill">Hints: 0/4</span>
             </div>
           </div>
           <p id="puzzle-prompt" class="puzzle-prompt"></p>
           <div class="puzzle-actions">
             <button id="btn-request-hint" class="btn btn-secondary btn-sm" type="button">Request Progressive Hint</button>
+            <button id="btn-active-quest-info" class="btn btn-ghost btn-sm" type="button">Quest Dossier</button>
+            <span id="processing-indicator" class="processing-pill" hidden>
+              <span class="pixel-spinner" aria-hidden="true"></span> Evaluating...
+            </span>
           </div>
         </section>
 
@@ -164,6 +171,14 @@
 
         <section class="panel-card">
           <div class="panel-head">
+            <h3>Quest Board</h3>
+            <span class="count-badge" id="quest-count">0/5</span>
+          </div>
+          <ul id="quest-board-list" class="quest-board-list"></ul>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
             <h3>Inventory</h3>
             <span class="count-badge" id="inventory-count">0</span>
           </div>
@@ -180,6 +195,62 @@
       </aside>
     </div>
   </main>
+
+  <!-- Modal: Retro Pixel-Art Quest Information Popup -->
+  <dialog id="modal-quest" class="eclipse-modal quest-dossier-modal" aria-labelledby="quest-modal-title">
+    <div class="quest-dossier-frame">
+      <div class="quest-dossier-head">
+        <div>
+          <span class="quest-id-tag" id="quest-modal-id">QUEST</span>
+          <h2 id="quest-modal-title" class="quest-title-reveal">Quest Title</h2>
+        </div>
+        <div class="quest-head-right">
+          <span class="quest-status-badge" id="quest-modal-status">ACTIVE</span>
+          <button class="btn btn-ghost btn-sm" id="close-quest-modal" type="button" aria-label="Close quest popup">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="quest-dossier-body">
+        <div class="quest-meta-strip">
+          <span id="quest-modal-location">📍 Location</span>
+          <span id="quest-modal-difficulty">★ Difficulty</span>
+          <span id="quest-modal-duration">⏱ Duration</span>
+        </div>
+
+        <div class="quest-section">
+          <span class="section-mini-label">MISSION BRIEFING</span>
+          <p id="quest-modal-desc" class="quest-copy"></p>
+          <p id="quest-modal-context" class="muted-text"></p>
+        </div>
+
+        <div class="quest-two-col">
+          <div class="quest-box">
+            <span class="section-mini-label">MISSION OBJECTIVE</span>
+            <p id="quest-modal-objective" class="quest-copy"></p>
+            <span class="section-mini-label">LEARNING OBJECTIVE</span>
+            <p id="quest-modal-learning" class="muted-text"></p>
+          </div>
+          <div class="quest-box">
+            <span class="section-mini-label">REQUIREMENTS</span>
+            <ul id="quest-modal-prereqs" class="quest-mini-list"></ul>
+            <span class="section-mini-label">REWARDS</span>
+            <ul id="quest-modal-rewards" class="quest-mini-list"></ul>
+          </div>
+        </div>
+
+        <div class="quest-sync-bar">
+          <span id="quest-modal-qstate">Question State: AWAITING_ANSWER</span>
+          <span id="quest-modal-attempts">Attempts: 0</span>
+          <span id="quest-modal-hints">Hints: 0/4</span>
+        </div>
+
+        <p id="quest-modal-locked-note" class="error-banner" hidden></p>
+        <div class="quest-dossier-actions">
+          <button id="quest-modal-action-btn" class="btn btn-primary quest-cta-pulse" type="button">START QUEST</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Modal: Learning Assessment Report -->
   <dialog id="modal-assessment" class="eclipse-modal">
