@@ -12,6 +12,7 @@ import {
 import { getTopic, listTopicsSummary } from './content/topics.js';
 import { executeTurn } from './engine/turnPipeline.js';
 import { buildAssessmentReport } from './engine/assessment.js';
+import { buildQuestList, getQuestDetails, startOrResumeQuest } from './engine/questService.js';
 import { getAiMode } from './ai/provider.js';
 import {
   ValidationError,
@@ -162,6 +163,31 @@ export function createAppServer(db) {
         const report = buildAssessmentReport(db, assessMatch[1]);
         if (!report) return sendJson(res, 404, { error: 'Session not found' });
         return sendJson(res, 200, { assessment: report });
+      }
+
+      // Match /api/sessions/:id/quests
+      const questsListMatch = pathname.match(/^\/api\/sessions\/([a-zA-Z0-9-]+)\/quests$/);
+      if (questsListMatch && method === 'GET') {
+        const state = loadAuthoritativeState(db, questsListMatch[1]);
+        if (!state) return sendJson(res, 404, { error: 'Session not found' });
+        const topic = getTopic(state.topicId);
+        return sendJson(res, 200, { quests: buildQuestList(state, topic) });
+      }
+
+      // Match /api/sessions/:id/quests/:questId/start
+      const questStartMatch = pathname.match(/^\/api\/sessions\/([a-zA-Z0-9-]+)\/quests\/([a-zA-Z0-9-]+)\/start$/);
+      if (questStartMatch && method === 'POST') {
+        const result = startOrResumeQuest(db, questStartMatch[1], questStartMatch[2]);
+        if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+        return sendJson(res, 200, result);
+      }
+
+      // Match /api/sessions/:id/quests/:questId
+      const questDetailMatch = pathname.match(/^\/api\/sessions\/([a-zA-Z0-9-]+)\/quests\/([a-zA-Z0-9-]+)$/);
+      if (questDetailMatch && method === 'GET') {
+        const result = getQuestDetails(db, questDetailMatch[1], questDetailMatch[2]);
+        if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+        return sendJson(res, 200, result);
       }
 
       // Protected Developer Inspector Routes
