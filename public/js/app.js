@@ -12,8 +12,51 @@ const SCENE_IMAGE_BY_THEME = {
 let selectedTopicId = 'great-zimbabwe';
 let currentState = null;
 let isSubmitting = false;
+let knightResetTimer = null;
 
 const el = (id) => document.getElementById(id);
+
+const ANIMATION_LABELS = {
+  'knight_idle_chunky.gif': 'Ready',
+  'knight_walk_chunky.gif': 'Exploring...',
+  'knight_run_chunky.gif': 'Advancing!',
+  'knight_attack_chunky.gif': 'Casting Answer...',
+  'knight_jump_chunky.gif': 'Solved!',
+  'knight_brace_chunky.gif': 'Guarding',
+  'knight_hurt_chunky.gif': 'Try Again!',
+};
+
+function playKnightAnimation(gifFile, durationMs = 1500) {
+  const sprite = el('knight-sprite');
+  const label = el('knight-action-label');
+  const stage = sprite?.closest('.knight-stage');
+  if (!sprite || !label) return;
+
+  if (knightResetTimer) clearTimeout(knightResetTimer);
+  sprite.src = `/assets/knights/${gifFile}`;
+  label.textContent = ANIMATION_LABELS[gifFile] || 'Acting';
+  if (stage && gifFile !== 'knight_idle_chunky.gif') {
+    stage.classList.add('acting');
+    knightResetTimer = setTimeout(() => {
+      sprite.src = '/assets/knights/knight_idle_chunky.gif';
+      label.textContent = 'Ready';
+      stage.classList.remove('acting');
+    }, durationMs);
+  } else if (stage) {
+    stage.classList.remove('acting');
+  }
+}
+
+function dismissBootOverlay() {
+  const overlay = el('eclipse-boot-overlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+el('btn-skip-boot')?.addEventListener('click', dismissBootOverlay);
+window.addEventListener('message', (e) => {
+  if (e.data === 'eclipse-loader-done') dismissBootOverlay();
+});
+setTimeout(dismissBootOverlay, 7200);
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -203,6 +246,10 @@ async function sendCommand(rawInput) {
   showError('game-error', '');
   el('btn-send-cmd').disabled = true;
   el('command-input').disabled = true;
+  playKnightAnimation(
+    /^(inspect|look|pick up|take|collect)/i.test(input) ? 'knight_walk_chunky.gif' : 'knight_attack_chunky.gif',
+    3000
+  );
 
   try {
     const idempotencyKey = `${currentState.stateVersion}-${Date.now()}`;
@@ -211,6 +258,9 @@ async function sendCommand(rawInput) {
       body: JSON.stringify({ input, idempotencyKey }),
     });
     renderGameState(result.state);
+    if (result.animation) {
+      playKnightAnimation(result.animation, 1600);
+    }
     el('command-input').value = '';
   } catch (err) {
     showError('game-error', err.message);
@@ -279,6 +329,11 @@ async function handleRestart() {
 }
 
 // Event Wiring
+el('btn-home')?.addEventListener('click', () => {
+  el('view-game').hidden = true;
+  el('session-controls').hidden = true;
+  el('view-landing').hidden = false;
+});
 el('btn-start-game').addEventListener('click', startNewGame);
 el('btn-resume-game').addEventListener('click', resumeGame);
 el('btn-request-hint').addEventListener('click', () => sendCommand('hint'));
