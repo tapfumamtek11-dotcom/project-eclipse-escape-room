@@ -241,6 +241,16 @@ export function createAppServer(db) {
   });
 }
 
+// Export default handler for Vercel Node.js runtime
+let cachedVercelServer = null;
+export default function handler(req, res) {
+  if (!cachedVercelServer) {
+    const db = initDatabase(config.dbPath);
+    cachedVercelServer = createAppServer(db);
+  }
+  cachedVercelServer.emit('request', req, res);
+}
+
 // Start server if run directly
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/i, '$1'));
 if (isMain) {
