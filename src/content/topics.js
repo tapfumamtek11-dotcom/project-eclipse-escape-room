@@ -71,11 +71,11 @@ export const TOPICS = {
             name: 'Curved Granite Wall',
             shortLabel: 'Granite Wall',
             inspectText:
-              'Flat granite slabs from the surrounding hills are fitted tightly together without any cement or mud—a technique called dry-stone walling.',
+              'Flat granite slabs from the surrounding hills are fitted tightly together without any cement or mud holding them.',
             clue: {
               clueId: 'gz-clue-1a',
-              title: 'Dry-Stone Walling',
-              text: 'The granite blocks were laid without mortar (no cement or mud). This technique is called dry-stone walling.',
+              title: 'Mortarless Granite Construction',
+              text: 'The flat granite blocks were laid tightly together without cement or mud (no mortar).',
             },
           },
           {
@@ -113,7 +113,7 @@ export const TOPICS = {
           requiredItems: [],
           solutionSpecification: {
             mode: 'any_concept',
-            acceptedPhrases: ['dry-stone walling', 'dry stone walling', 'dry-stone', 'dry stone', 'without mortar', 'no mortar'],
+            acceptedPhrases: ['dry-stone walling', 'dry stone walling', 'dry-stone', 'dry stone'],
           },
           hintStages: [
             'Look closely at the Curved Granite Wall to see how the stones stay together.',
