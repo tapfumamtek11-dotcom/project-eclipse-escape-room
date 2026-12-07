@@ -119,7 +119,7 @@ function renderGameState(state) {
   const completedCount = state.rooms.filter((r) => r.completed).length;
   el('hud-rooms').textContent = `Rooms: ${completedCount}/${state.rooms.length}`;
 
-  // Room stepper
+  // Room stepper (clicking any room/quest opens its Retro Quest Information Popup)
   const stepper = el('room-stepper');
   stepper.innerHTML = '';
   state.rooms.forEach((r) => {
@@ -128,11 +128,32 @@ function renderGameState(state) {
     btn.className = `room-step ${r.unlocked ? 'unlocked' : ''} ${r.current ? 'current' : ''} ${r.completed ? 'completed' : ''}`;
     const icon = r.completed ? '✓' : r.unlocked ? '●' : '🔒';
     btn.textContent = `${icon} ${r.title}`;
-    btn.disabled = !r.unlocked || r.current;
-    if (r.unlocked && !r.current) {
-      btn.addEventListener('click', () => sendCommand(`go to room ${r.index}`));
-    }
+    btn.addEventListener('click', () => openQuestModal(`${r.id}-quest`));
     stepper.appendChild(btn);
+  });
+
+  // Quest Board in sidebar (synchronised with backend state)
+  const quests = state.quests || [];
+  const completedQuests = quests.filter((q) => q.status === 'COMPLETED').length;
+  el('quest-count').textContent = `${completedQuests}/${quests.length}`;
+  const questBoard = el('quest-board-list');
+  questBoard.innerHTML = '';
+  quests.forEach((q) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `quest-card-item status-${q.status}`;
+    const icon = q.status === 'COMPLETED' ? '✓' : q.status === 'LOCKED' ? '🔒' : '◆';
+    btn.innerHTML = `
+      <div class="quest-card-row">
+        <span class="quest-card-title">${icon} ${q.title}</span>
+        <span class="quest-mini-status">${q.status}</span>
+      </div>
+      <span class="quest-card-sub">${q.room_title} • ${q.question_state}</span>
+    `;
+    btn.addEventListener('click', () => openQuestModal(q.quest_id));
+    li.appendChild(btn);
+    questBoard.appendChild(li);
   });
 
   // Scene
@@ -166,6 +187,8 @@ function renderGameState(state) {
   el('puzzle-title').textContent = puzzle.title;
   el('puzzle-prompt').textContent = puzzle.prompt;
   el('puzzle-status-pill').textContent = puzzle.status === 'solved' ? 'Solved ✓' : 'Active';
+  el('puzzle-question-state').textContent = puzzle.questionState || 'AWAITING_ANSWER';
+  el('puzzle-attempts-pill').textContent = `Attempts: ${puzzle.attemptsCount}`;
   el('puzzle-hint-pill').textContent = `Hints: ${puzzle.hintLevel}/${puzzle.maxHintLevel}`;
   el('btn-request-hint').disabled = puzzle.status === 'solved' || puzzle.hintLevel >= puzzle.maxHintLevel;
 
@@ -246,6 +269,8 @@ async function sendCommand(rawInput) {
   showError('game-error', '');
   el('btn-send-cmd').disabled = true;
   el('command-input').disabled = true;
+  el('processing-indicator').hidden = false;
+  el('puzzle-question-state').textContent = 'EVALUATING';
   playKnightAnimation(
     /^(inspect|look|pick up|take|collect)/i.test(input) ? 'knight_walk_chunky.gif' : 'knight_attack_chunky.gif',
     3000
@@ -264,10 +289,14 @@ async function sendCommand(rawInput) {
     el('command-input').value = '';
   } catch (err) {
     showError('game-error', err.message);
+    if (currentState?.currentRoom?.puzzle?.questionState) {
+      el('puzzle-question-state').textContent = currentState.currentRoom.puzzle.questionState;
+    }
   } finally {
     isSubmitting = false;
     el('btn-send-cmd').disabled = false;
     el('command-input').disabled = false;
+    el('processing-indicator').hidden = true;
     el('command-input').focus();
   }
 }
@@ -329,6 +358,95 @@ async function handleRestart() {
 }
 
 // Event Wiring
+let activeModalQuestId = null;
+
+async function openQuestModal(questId) {
+  if (!currentState) return;
+  try {
+    const { quest } = await api(`/api/sessions/${currentState.sessionId}/quests/${questId}`);
+    activeModalQuestId = quest.quest_id;
+
+    el('quest-modal-id').textContent = `${quest.quest_id.toUpperCase()} • ${quest.room_title}`;
+    el('quest-modal-title').textContent = quest.title;
+    el('quest-modal-status').textContent = quest.status;
+    el('quest-modal-location').textContent = `📍 ${quest.room_title}`;
+    el('quest-modal-difficulty').textContent = `★ Difficulty ${quest.difficulty}/3`;
+    el('quest-modal-duration').textContent = `⏱ ${quest.estimated_duration}`;
+    el('quest-modal-desc').textContent = quest.description;
+    el('quest-modal-context').textContent = quest.narrative_context;
+    el('quest-modal-objective').textContent = (quest.objectives || []).join(' ');
+    el('quest-modal-learning').textContent = quest.learning_objective;
+
+    el('quest-modal-prereqs').innerHTML = (quest.prerequisites || []).map((p) => `<li>${p}</li>`).join('');
+    el('quest-modal-rewards').innerHTML = (quest.rewards || []).map((r) => `<li>${r}</li>`).join('');
+    el('quest-modal-qstate').textContent = `Question State: ${quest.question_state}`;
+    el('quest-modal-attempts').textContent = `Attempts: ${quest.attempts_count}`;
+    el('quest-modal-hints').textContent = `Hints: ${quest.hint_level}/4`;
+
+    const actionBtn = el('quest-modal-action-btn');
+    const lockedNote = el('quest-modal-locked-note');
+
+    if (quest.status === 'LOCKED') {
+      actionBtn.hidden = true;
+      lockedNote.hidden = false;
+      lockedNote.textContent = `Locked — Complete prerequisite first: ${(quest.prerequisites || []).join('; ')}`;
+    } else {
+      actionBtn.hidden = false;
+      lockedNote.hidden = true;
+      const labelMap = {
+        AVAILABLE: 'START QUEST',
+        ACTIVE: 'CONTINUE QUEST',
+        IN_PROGRESS: 'RESUME QUEST',
+        COMPLETED: 'VIEW COMPLETED QUEST',
+      };
+      actionBtn.textContent = labelMap[quest.status] || 'CONTINUE QUEST';
+    }
+
+    const dlg = el('modal-quest');
+    dlg.classList.remove('closing');
+    if (!dlg.open) dlg.showModal();
+  } catch (err) {
+    showError('game-error', err.message);
+  }
+}
+
+function closeQuestModal() {
+  const dlg = el('modal-quest');
+  if (!dlg || !dlg.open) return;
+  dlg.classList.add('closing');
+  setTimeout(() => {
+    dlg.classList.remove('closing');
+    dlg.close();
+  }, 160);
+}
+
+async function handleQuestModalAction() {
+  if (!currentState || !activeModalQuestId) return;
+  try {
+    const res = await api(`/api/sessions/${currentState.sessionId}/quests/${activeModalQuestId}/start`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    closeQuestModal();
+    renderGameState(res.state);
+    playKnightAnimation('knight_run_chunky.gif', 1200);
+  } catch (err) {
+    showError('game-error', err.message);
+  }
+}
+
+el('btn-quest-board')?.addEventListener('click', () => {
+  if (currentState) openQuestModal(`${currentState.currentRoom.id}-quest`);
+});
+el('btn-active-quest-info')?.addEventListener('click', () => {
+  if (currentState) openQuestModal(`${currentState.currentRoom.id}-quest`);
+});
+el('close-quest-modal')?.addEventListener('click', closeQuestModal);
+el('quest-modal-action-btn')?.addEventListener('click', handleQuestModalAction);
+el('modal-quest')?.addEventListener('click', (e) => {
+  if (e.target === el('modal-quest')) closeQuestModal();
+});
+
 el('btn-home')?.addEventListener('click', () => {
   el('view-game').hidden = true;
   el('session-controls').hidden = true;
