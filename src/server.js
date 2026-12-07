@@ -20,14 +20,9 @@ import {
   validateResetRequest,
 } from './utils/validate.js';
 
-const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-
-const REFERENCE_ASSET_MAP = {
-  '/assets/ref-priority.gif': path.join(ROOT_DIR, 'ref....priority.gif'),
-  '/assets/ref.webp': path.join(ROOT_DIR, 'ref.webp'),
-  '/assets/ref2.webp': path.join(ROOT_DIR, 'ref2.webp'),
-  '/assets/ref3.webp': path.join(ROOT_DIR, 'ref3.webp'),
-};
+const PUBLIC_DIR = fs.existsSync(path.join(ROOT_DIR, 'public'))
+  ? path.join(ROOT_DIR, 'public')
+  : path.join(process.cwd(), 'public');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -92,11 +87,6 @@ export function createAppServer(db) {
     const method = req.method || 'GET';
 
     try {
-      // Static reference images
-      if (method === 'GET' && REFERENCE_ASSET_MAP[pathname]) {
-        return serveFile(res, REFERENCE_ASSET_MAP[pathname]);
-      }
-
       // API Routes
       if (pathname === '/api/health' && method === 'GET') {
         return sendJson(res, 200, {
