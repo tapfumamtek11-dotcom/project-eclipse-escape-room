@@ -1,4 +1,4 @@
-// Deterministic puzzle answer evaluation.
+// Deterministic puzzle answer evaluation with fair minor-typo tolerance.
 // Server-side only; never exposes solutionSpecification to clients.
 
 function normalizeText(str) {
@@ -13,6 +13,41 @@ function stripLeadingAnswerPhrases(str) {
   return str
     .replace(/^(i think (the )?(answer|solution) is|the answer is|answer is|my answer is|is it|maybe|try|it is|its)\s+/i, '')
     .trim();
+}
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function matchesPhrase(cleaned, rawPhrase) {
+  const normPhrase = normalizeText(rawPhrase);
+  if (!normPhrase) return false;
+  if (cleaned === normPhrase) return true;
+
+  const escaped = normPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(^|\\s)${escaped}(\\s|$)`, 'i');
+  if (regex.test(cleaned)) return true;
+
+  // Allow minor spelling mistakes for alphabetic phrases (never for pure numbers)
+  const isNumeric = /^\d+(\.\d+)?$/.test(normPhrase);
+  if (!isNumeric && normPhrase.length >= 5) {
+    const maxDist = normPhrase.length >= 9 ? 2 : 1;
+    if (Math.abs(cleaned.length - normPhrase.length) <= maxDist && levenshtein(cleaned, normPhrase) <= maxDist) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function evaluatePuzzleAnswer({ puzzle, rawInput, inventory }) {
@@ -42,14 +77,7 @@ export function evaluatePuzzleAnswer({ puzzle, rawInput, inventory }) {
   const spec = puzzle.solutionSpecification;
 
   if (spec.mode === 'any_concept') {
-    const matched = spec.acceptedPhrases.some((phrase) => {
-      const normPhrase = normalizeText(phrase);
-      if (cleaned === normPhrase) return true;
-      // Word-boundary containment for multi-word or distinct terms
-      const escaped = normPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(^|\\s)${escaped}(\\s|$)`, 'i');
-      return regex.test(cleaned);
-    });
+    const matched = spec.acceptedPhrases.some((phrase) => matchesPhrase(cleaned, phrase));
 
     if (matched) {
       return {
@@ -72,12 +100,7 @@ export function evaluatePuzzleAnswer({ puzzle, rawInput, inventory }) {
     const missingGroups = [];
 
     for (const group of spec.groups) {
-      const hit = group.phrases.some((phrase) => {
-        const normPhrase = normalizeText(phrase);
-        const escaped = normPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const regex = new RegExp(`(^|\\s)${escaped}(\\s|$)`, 'i');
-        return regex.test(cleaned);
-      });
+      const hit = group.phrases.some((phrase) => matchesPhrase(cleaned, phrase));
       if (hit) {
         matchedGroups.push(group.label);
       } else {

@@ -540,9 +540,10 @@ export async function executeTurn(db, { sessionId, input, idempotencyKey }) {
           ts
         );
 
+        const nextQState = evalResult.classification === 'partial' ? 'PARTIALLY_CORRECT' : 'INCORRECT';
         db.prepare(
-          `UPDATE puzzle_states SET attempts_count = attempts_count + 1 WHERE session_id = ? AND puzzle_id = ?`
-        ).run(sessionId, currentRoom.puzzle.puzzleId);
+          `UPDATE puzzle_states SET attempts_count = attempts_count + 1, question_state = ? WHERE session_id = ? AND puzzle_id = ?`
+        ).run(nextQState, sessionId, currentRoom.puzzle.puzzleId);
 
         if (!evalResult.passed) {
           actionStatus = evalResult.classification;
@@ -566,7 +567,7 @@ export async function executeTurn(db, { sessionId, input, idempotencyKey }) {
         // Puzzle passed! Commit completion, concept mastery, and room unlock atomically.
         const solvedIndep = activePuzzleState.hintLevel === 0 ? 1 : 0;
         db.prepare(
-          `UPDATE puzzle_states SET status = 'solved', solved_independently = ?, solved_at_move = ? WHERE session_id = ? AND puzzle_id = ?`
+          `UPDATE puzzle_states SET status = 'solved', question_state = 'COMPLETED', solved_independently = ?, solved_at_move = ? WHERE session_id = ? AND puzzle_id = ?`
         ).run(solvedIndep, nextMove, sessionId, currentRoom.puzzle.puzzleId);
 
         completedSet.add(currentRoom.id);
@@ -606,7 +607,7 @@ export async function executeTurn(db, { sessionId, input, idempotencyKey }) {
           nextRoomId = nextRoom.id;
 
           db.prepare(
-            `UPDATE puzzle_states SET status = 'active' WHERE session_id = ? AND puzzle_id = ? AND status = 'locked'`
+            `UPDATE puzzle_states SET status = 'active', question_state = 'AWAITING_ANSWER' WHERE session_id = ? AND puzzle_id = ? AND status = 'locked'`
           ).run(sessionId, nextRoom.puzzle.puzzleId);
 
           events.push(
