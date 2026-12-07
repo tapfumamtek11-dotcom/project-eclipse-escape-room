@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { runInTransaction } from './database.js';
 import { config } from '../config.js';
+import { buildQuestList } from '../engine/questService.js';
 
 function nowIso() {
   return new Date().toISOString();
@@ -26,10 +27,11 @@ export function createSessionRecord(db, { topic, playerName }) {
       const room = topic.rooms[i];
       const puzzle = room.puzzle;
       const initialStatus = i === 0 ? 'active' : 'locked';
+      const initialQuestionState = i === 0 ? 'AWAITING_ANSWER' : 'LOCKED';
       db.prepare(
-        `INSERT INTO puzzle_states (session_id, puzzle_id, room_id, status, attempts_count, hint_level, solved_independently, solved_at_move)
-         VALUES (?, ?, ?, ?, 0, 0, 0, NULL)`
-      ).run(sessionId, puzzle.puzzleId, room.id, initialStatus);
+        `INSERT INTO puzzle_states (session_id, puzzle_id, room_id, status, question_state, attempts_count, hint_level, solved_independently, solved_at_move)
+         VALUES (?, ?, ?, ?, ?, 0, 0, 0, NULL)`
+      ).run(sessionId, puzzle.puzzleId, room.id, initialStatus, initialQuestionState);
     }
 
     db.prepare(
@@ -66,7 +68,7 @@ export function loadAuthoritativeState(db, sessionId) {
     .prepare(`SELECT clue_id, room_id, title, text, source_object_id, discovered_at_move FROM discovered_clues WHERE session_id = ? ORDER BY id ASC`)
     .all(sessionId);
   const puzzles = db
-    .prepare(`SELECT puzzle_id, room_id, status, attempts_count, hint_level, solved_independently, solved_at_move FROM puzzle_states WHERE session_id = ? ORDER BY id ASC`)
+    .prepare(`SELECT puzzle_id, room_id, status, question_state, attempts_count, hint_level, solved_independently, solved_at_move FROM puzzle_states WHERE session_id = ? ORDER BY id ASC`)
     .all(sessionId);
   const educational = db
     .prepare(`SELECT concept_id, objective_id, status, misconception_note, updated_at FROM educational_memory WHERE session_id = ? ORDER BY id ASC`)
@@ -111,6 +113,7 @@ export function loadAuthoritativeState(db, sessionId) {
       puzzleId: row.puzzle_id,
       roomId: row.room_id,
       status: row.status,
+      questionState: row.question_state || (row.status === 'solved' ? 'COMPLETED' : row.status === 'active' ? 'AWAITING_ANSWER' : 'LOCKED'),
       attemptsCount: row.attempts_count,
       hintLevel: row.hint_level,
       solvedIndependently: Boolean(row.solved_independently),
@@ -250,6 +253,7 @@ export function toPublicState(state, topic) {
     type: currentRoom.puzzle.type,
     prompt: currentRoom.puzzle.description,
     status: puzzleState ? puzzleState.status : 'active',
+    questionState: puzzleState ? puzzleState.questionState : 'AWAITING_ANSWER',
     attemptsCount: puzzleState ? puzzleState.attemptsCount : 0,
     hintLevel: puzzleState ? puzzleState.hintLevel : 0,
     maxHintLevel: 4,
@@ -300,6 +304,7 @@ export function toPublicState(state, topic) {
       puzzle: publicPuzzle,
     },
     rooms: roomSummaries,
+    quests: buildQuestList(state, topic),
     inventory: state.inventory,
     discoveredClues: state.discoveredClues,
     educationalProgress: state.educationalMemory,

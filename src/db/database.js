@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS puzzle_states (
   puzzle_id TEXT NOT NULL,
   room_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('locked', 'active', 'solved')),
+  question_state TEXT NOT NULL DEFAULT 'LOCKED',
   attempts_count INTEGER NOT NULL DEFAULT 0,
   hint_level INTEGER NOT NULL DEFAULT 0,
   solved_independently INTEGER NOT NULL DEFAULT 0,
@@ -136,6 +137,12 @@ export function initDatabase(dbPath) {
   }
   const db = new DatabaseSync(dbPath);
   db.exec(SCHEMA_SQL);
+  // Safe migration for existing local DBs
+  try {
+    db.exec(`ALTER TABLE puzzle_states ADD COLUMN question_state TEXT NOT NULL DEFAULT 'LOCKED'`);
+  } catch {
+    // Column already exists
+  }
   dbInstance = db;
   return db;
 }
