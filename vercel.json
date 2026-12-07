@@ -4,9 +4,5 @@
     "src/server.js": {
       "includeFiles": "public/**"
     }
-  },
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/src/server.js" },
-    { "source": "/(.*)", "destination": "/src/server.js" }
-  ]
+  }
 }
