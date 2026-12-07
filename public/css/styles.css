@@ -51,6 +51,91 @@ body {
   z-index: -1;
 }
 
+/* Boot Loader Overlay (eclipse-loader.html) */
+.boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #0b0820;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.boot-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+.boot-skip {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 102;
+}
+
+/* Knight Move-Animation Stage inside Chat Console */
+.chat-companion-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+  box-shadow: var(--neu-out-sm);
+}
+
+.knight-stage {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: transform 0.18s ease;
+}
+
+.knight-stage.acting {
+  transform: scale(1.03);
+}
+
+.knight-stage.acting .knight-gif {
+  box-shadow: 0 0 18px rgba(242, 166, 90, 0.45), var(--neu-in-sm);
+}
+
+.knight-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.knight-meta .section-mini-label {
+  margin-bottom: 0;
+}
+
+.knight-gif {
+  width: 112px;
+  height: 112px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--bg-well);
+  box-shadow: var(--neu-in-sm);
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.knight-label {
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--amber-bright);
+}
+
 /* Topbar */
 .topbar {
   display: flex;
