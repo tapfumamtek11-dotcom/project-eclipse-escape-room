@@ -11,7 +11,7 @@ import { getTopic } from '../content/topics.js';
 import { detectAnswerExtractionAttempt, buildSafeRefusalMessage } from './security.js';
 import { parseIntentDeterministic } from './intentParser.js';
 import { evaluatePuzzleAnswer } from './puzzleValidator.js';
-import { callLlmJson } from '../ai/provider.js';
+import { callLlmJson, generateDynamicChamberReply } from '../ai/provider.js';
 
 function nowIso() {
   return new Date().toISOString();
@@ -696,14 +696,82 @@ export async function executeTurn(db, { sessionId, input, idempotencyKey }) {
     return {
       intent: parsed.intent,
       status: actionStatus,
+      animation: resolveMoveAnimation(parsed.intent, actionStatus),
       narrative,
       state: toPublicState(updated, topic),
       events,
     };
   });
 
+  // Post-commit dynamic CAIMEX narration (never mutates state, never receives secret answers)
+  const shouldEnhanceWithAi =
+    !result.error &&
+    result.status !== 'blocked' &&
+    ['LOOK', 'INSPECT', 'REQUEST_HINT', 'ASK_EDUCATIONAL_QUESTION', 'ANSWER_PUZZLE'].includes(result.intent) &&
+    !(result.intent === 'ANSWER_PUZZLE' && result.status === 'ok');
+
+  if (shouldEnhanceWithAi) {
+    const dynamicText = await generateDynamicChamberReply({
+      mode: `${result.intent}:${result.status}`,
+      playerInput: input,
+      roomTitle: result.state.currentRoom.title,
+      puzzlePrompt: result.state.currentRoom.puzzle.prompt,
+      baseReply: result.narrative,
+      discoveredClues: result.state.discoveredClues,
+      recentTurns: result.state.recentNarrative,
+    });
+
+    if (dynamicText && !containsActivePuzzleAnswer(dynamicText, currentRoom.puzzle, result.state.currentRoom.puzzle.status)) {
+      result.narrative = dynamicText;
+      const lastNarrator = db
+        .prepare(
+          `SELECT id FROM narrative_memory WHERE session_id = ? AND role = 'narrator' ORDER BY id DESC LIMIT 1`
+        )
+        .get(sessionId);
+      if (lastNarrator) {
+        db.prepare(`UPDATE narrative_memory SET content = ? WHERE id = ?`).run(dynamicText, lastNarrator.id);
+      }
+      result.state = toPublicState(loadAuthoritativeState(db, sessionId), topic);
+    }
+  }
+
   if (idempotencyKey) {
     saveIdempotentResponse(db, sessionId, idempotencyKey, result);
   }
   return result;
+}
+
+function containsActivePuzzleAnswer(text, puzzle, puzzleStatus) {
+  if (!text || puzzleStatus === 'solved' || !puzzle?.solutionSpecification) return false;
+  const lower = text.toLowerCase();
+  const spec = puzzle.solutionSpecification;
+  if (spec.mode === 'any_concept') {
+    return (spec.acceptedPhrases || []).some((p) => {
+      const norm = p.toLowerCase().trim();
+      return norm.length >= 3 && lower.includes(norm);
+    });
+  }
+  if (spec.mode === 'all_groups') {
+    return (spec.groups || []).some((g) =>
+      (g.phrases || []).some((p) => {
+        const norm = p.toLowerCase().trim();
+        return norm.length >= 3 && lower.includes(norm);
+      })
+    );
+  }
+  return false;
+}
+
+function resolveMoveAnimation(intent, status) {
+  if (status === 'blocked' || status === 'denied') return 'knight_brace_chunky.gif';
+  if (intent === 'ANSWER_PUZZLE') {
+    if (status === 'ok') return 'knight_jump_chunky.gif';
+    if (status === 'partial' || status === 'incorrect') return 'knight_hurt_chunky.gif';
+    return 'knight_attack_chunky.gif';
+  }
+  if (intent === 'MOVE') return 'knight_run_chunky.gif';
+  if (intent === 'INSPECT' || intent === 'COLLECT') return 'knight_walk_chunky.gif';
+  if (intent === 'USE_ITEM') return 'knight_attack_chunky.gif';
+  if (intent === 'REQUEST_HINT') return 'knight_brace_chunky.gif';
+  return 'knight_idle_chunky.gif';
 }
