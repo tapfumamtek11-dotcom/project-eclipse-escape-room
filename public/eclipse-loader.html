@@ -1,0 +1,248 @@
+<title>Project Eclipse Loader</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* Layout: full-bleed low-res canvas (sky, eclipse, rolling pixel sea); title top, segmented loader bottom. Single dark look by choice. */
+:root {
+  --night: #0b0820;
+  --deep: #14104a;
+  --sea: #1e3a8a;
+  --foam: #bff6ff;
+  --corona: #ffb347;
+  --ink: #eaf7ff;
+  --dim: #7f8fc4;
+  --font-display: "Press Start 2P", "Courier New", monospace;
+  --font-ui: "VT323", "Courier New", monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--ink);
+  overflow: hidden;
+  font-family: var(--font-ui);
+}
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+/* CRT scanlines + a slow rolling band */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 5; pointer-events: none;
+  background:
+    linear-gradient(to bottom, transparent 0, rgba(255,255,255,.05) 50%, transparent 100%) 0 0 / 100% 30vh no-repeat,
+    repeating-linear-gradient(to bottom, rgba(0,0,0,.18) 0 2px, transparent 2px 4px);
+  animation: roll 5s linear infinite;
+}
+@keyframes roll { from { background-position: 0 -30vh, 0 0; } to { background-position: 0 130vh, 0 0; } }
+.ui {
+  position: relative; z-index: 2; height: 100%; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding-block: 7vh 6vh;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1 {
+  margin: 0; font-family: var(--font-display); font-weight: 400; text-align: center;
+  font-size: clamp(18px, 4.6vw, 44px); line-height: 1.5; letter-spacing: .08em; text-wrap: balance;
+  color: var(--ink);
+  text-shadow: 4px 4px 0 var(--deep);
+}
+h1 .line { display: block; }
+h1 .line.e { color: var(--corona); }
+.ch { display: inline-block; animation: bob 1.8s steps(6, jump-none) infinite; animation-delay: calc(var(--i) * -0.16s); }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.28em); } }
+h1.glitch { animation: glitch .35s steps(2, jump-none); }
+@keyframes glitch {
+  0% { text-shadow: -4px 0 #ff3b6b, 4px 0 #3be8ff; transform: translateX(-3px); }
+  50% { text-shadow: 4px 0 #ff3b6b, -4px 0 #3be8ff; transform: translateX(3px); }
+  100% { text-shadow: 4px 4px 0 var(--deep); transform: none; }
+}
+.sub { font-family: var(--font-display); font-size: clamp(8px, 1.4vw, 11px); letter-spacing: .3em; color: var(--dim); text-align: center; margin-top: 18px; }
+.sub::after { content: "_"; animation: blink 1s steps(2, jump-none) infinite; }
+.loader { width: min(560px, 100%); background: rgba(11, 8, 32, .82); border: 4px solid var(--ink); box-shadow: 6px 6px 0 var(--deep); padding: 14px 16px 12px; box-sizing: border-box; }
+.row { display: flex; justify-content: space-between; gap: 12px; font-size: clamp(18px, 3.2vw, 24px); letter-spacing: .06em; text-transform: uppercase; }
+.row > * { min-width: 0; }
+#status { color: var(--foam); }
+#status::after { content: ""; display: inline-block; width: 1.6em; text-align: left; }
+#pct { font-variant-numeric: tabular-nums; color: var(--corona); }
+.bar { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; margin-top: 10px; }
+.bar i { height: 16px; background: #231d63; }
+.bar i.on { background: var(--foam); box-shadow: inset 0 -4px 0 #4cc3e8; }
+.bar i.hi { background: #ffffff; box-shadow: inset 0 -4px 0 #9ee8ff; }
+.bar i.head { background: var(--corona); box-shadow: inset 0 -4px 0 #e0612a; animation: blink .4s steps(2, jump-none) infinite; }
+.blink { animation: blink 1s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  .ch, .blink, .sub::after, .bar i.head, body::after, h1.glitch { animation: none !important; }
+}
+</style>
+
+<canvas id="stage" aria-hidden="true"></canvas>
+<main class="ui">
+  <header>
+    <h1 id="title" aria-label="Project Eclipse"><span class="line" data-t="PROJECT"></span><span class="line e" data-t="ECLIPSE"></span></h1>
+    <p class="sub">NEURAL CORE // BOOT SEQUENCE</p>
+  </header>
+  <section class="loader" role="status" aria-live="polite">
+    <div class="row"><span id="status">Waking the model</span><span id="pct">000%</span></div>
+    <div class="bar" id="bar"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var cv = document.getElementById('stage'), ctx = cv.getContext('2d');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W = 200, H = 120, img, buf;
+  function hex(h) { return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; }
+  var sky = ['#07051a','#0d0a2c','#150f40','#211660','#33207f'].map(hex);
+  var sea = ['#0a1450','#12237a','#1b3a9e','#2a63c4','#3fa0dc','#7fe0f2'].map(hex);
+  var FOAM = hex('#e6fdff'), CORONA = [hex('#ffe6a8'), hex('#ffb347'), hex('#e0612a'), hex('#8a2a3a')], BLACK = hex('#04030d');
+  var bayer = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+
+  function resize() {
+    var vw = innerWidth || 800, vh = innerHeight || 600;
+    W = vw < 600 ? 120 : 200;
+    H = Math.max(60, Math.round(W * vh / vw));
+    cv.width = W; cv.height = H;
+    img = ctx.createImageData(W, H); buf = img.data;
+  }
+  function hash(x, y) { var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+  function put(i, c) { buf[i] = c[0]; buf[i+1] = c[1]; buf[i+2] = c[2]; buf[i+3] = 255; }
+  function plot(x, y, c) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; put((y * W + x) * 4, c); }
+
+  // sea surface height at column x: three swells plus one big roller that sweeps left to right
+  function rollerX(t) { return ((t * 34) % (W + 80)) - 40; }
+  function surface(x, t) {
+    var rx = (x - rollerX(t)) / 15;
+    return H * 0.70
+      + 5.0 * Math.sin(x * 0.05 - t * 2.2)
+      + 2.2 * Math.sin(x * 0.115 - t * 3.4 + 1.3)
+      + 5.0 * Math.sin(x * 0.02 - t * 1.2 + 0.4)
+      - 7.0 * Math.exp(-rx * rx);
+  }
+
+  // spray particles thrown off the roller's crest, and shooting stars
+  var parts = [], lastT = 0;
+  var stars = [{ p: 0.1, per: 3.7, y: 0.08, len: 0.5 }, { p: 0.6, per: 5.3, y: 0.2, len: 0.4 }, { p: 0.35, per: 4.4, y: 0.03, len: 0.6 }];
+
+  function draw(t, flash) {
+    var dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t;
+    var ex = W * 0.5, ey = H * 0.40, er = Math.max(9, Math.min(W, H) * 0.13) * (1 + 0.04 * Math.sin(t * 2.2));
+    var ys = new Array(W);
+    for (var x = 0; x < W; x++) ys[x] = surface(x, t);
+    var pulse = 1 + 0.14 * Math.sin(t * 2.6) + flash * 0.9;
+
+    for (x = 0; x < W; x++) {
+      var sy = ys[x];
+      for (var y = 0; y < H; y++) {
+        var i = (y * W + x) * 4, th = bayer[(y & 3) * 4 + (x & 3)] / 16;
+        if (y < sy) {
+          var dx = x - ex, dy = y - ey, d = Math.sqrt(dx * dx + dy * dy);
+          if (d < er) { put(i, BLACK); continue; }
+          var g = Math.min(1, y / sy), si = Math.floor(g * (sky.length - 1) + th * 0.999);
+          var c = sky[Math.min(sky.length - 1, si)];
+          var cr = er * 2.8 * pulse;
+          if (d < cr) {
+            var ang = Math.atan2(dy, dx);
+            var k = 1 - (d - er) / (cr - er);
+            var rays = 0.75 + 0.35 * Math.sin(ang * 7 + t * 1.1) * Math.sin(ang * 3 - t * 0.7);   // slowly turning rays
+            k = k * k * rays * (1 + 0.15 * Math.sin(t * 2 + ang * 5));
+            var lv = k * 3.9 - th * 0.9;
+            if (lv > 0) c = CORONA[Math.max(0, Math.min(3, 3 - Math.floor(lv)))];
+          } else if (hash(x, y) > 0.992) {
+            var tw = Math.sin(t * 5 + hash(y, x) * 40);
+            if (tw > -0.2) c = tw > 0.55 ? FOAM : sky[4];
+          }
+          put(i, c);
+        } else {
+          var depth = y - sy;
+          if (depth < 1.4) { put(i, FOAM); continue; }
+          var v = depth / (H - sy + 1) * 3.6 + 0.4 * Math.sin(x * 0.18 - t * 4 + depth * 0.5);
+          var s = Math.floor(5 - v * 1.4 + th * 0.999);
+          if (((Math.floor(depth) + Math.floor(x * 0.5 - t * 18)) & 15) === 0 && depth < 20) s = Math.min(5, s + 1);
+          var col = sea[Math.max(0, Math.min(5, s))];
+          // eclipse glitter on the water: a shimmering amber column
+          var gw = 3 + depth * 0.22 + Math.sin(y * 0.9 - t * 7) * 2;
+          if (depth < H * 0.28 && Math.abs(x - ex) < gw && Math.sin(y * 1.7 - t * 9 + x * 0.6) > 0.25 + depth * 0.012) col = CORONA[Math.min(3, 1 + Math.floor(depth / 9))];
+          put(i, col);
+        }
+      }
+    }
+
+    // shooting stars
+    for (var s2 = 0; s2 < stars.length; s2++) {
+      var st = stars[s2], ph = ((t / st.per) + st.p) % 1;
+      if (ph < 0.22) {
+        var q = ph / 0.22, hx = W * (0.05 + 0.5 * q + s2 * 0.12), hy = H * (st.y + 0.22 * q);
+        for (var n = 0; n < 12 * st.len + 4; n++) plot(hx - n * 1.4, hy - n * 0.7, n < 2 ? FOAM : (n < 6 ? sky[4] : sky[3]));
+      }
+    }
+
+    // spray from the roller's crest
+    var rx = rollerX(t);
+    if (!reduce && rx > 0 && rx < W) {
+      for (var b = 0; b < 3; b++) parts.push({ x: rx + (Math.random() - 0.5) * 8, y: surface(rx, t), vx: 12 + Math.random() * 22, vy: -(16 + Math.random() * 26), life: 0.7 + Math.random() * 0.6 });
+    }
+    for (var pi = parts.length - 1; pi >= 0; pi--) {
+      var p = parts[pi]; p.life -= dt; p.vy += 70 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.life <= 0 || p.y > H) { parts.splice(pi, 1); continue; }
+      plot(p.x, p.y, p.life > 0.3 ? FOAM : sea[5]);
+    }
+    if (parts.length > 400) parts.splice(0, parts.length - 400);
+
+    ctx.putImageData(img, 0, 0);
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,226,160,' + (flash * 0.5).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H); }
+  }
+
+  // title letters (each bobs on its own phase, like riding the swell)
+  var lines = document.querySelectorAll('#title .line'), ci = 0;
+  for (var l = 0; l < lines.length; l++) {
+    var txt = lines[l].getAttribute('data-t');
+    for (var m = 0; m < txt.length; m++) { var sp = document.createElement('span'); sp.className = 'ch'; sp.style.setProperty('--i', ci++); sp.textContent = txt[m]; sp.setAttribute('aria-hidden', 'true'); lines[l].appendChild(sp); }
+  }
+  var title = document.getElementById('title');
+  function glitch() { title.classList.remove('glitch'); void title.offsetWidth; title.classList.add('glitch'); }
+
+  // loader
+  var bar = document.getElementById('bar'), pct = document.getElementById('pct'), st = document.getElementById('status');
+  var N = 24, cells = [];
+  for (var n = 0; n < N; n++) { var c = document.createElement('i'); bar.appendChild(c); cells.push(c); }
+  var steps = [[0,'Waking the model'],[18,'Loading weights'],[42,'Aligning the eclipse'],[66,'Warming the tide'],[88,'Opening channels'],[100,'Ready']];
+  var DUR = 5.0, HOLD = 1.2, t0 = performance.now(), lastCyc = -1, lastStep = '', notified = false;
+  function setProgress(p, t) {
+    var lit = Math.floor(p / 100 * N), sweep = Math.floor(t * 14) % (N + 8);
+    for (var k = 0; k < N; k++) {
+      var cls = k < lit ? 'on' : '';
+      if (k < lit && Math.abs(k - sweep) < 2) cls = 'on hi';   // light running along the filled bar
+      if (k === lit - 1 && p < 100) cls = 'on head';
+      cells[k].className = cls;
+    }
+    pct.textContent = String(Math.floor(p)).padStart(3, '0') + '%';
+    var s = steps[0][1]; for (var q = 0; q < steps.length; q++) if (p >= steps[q][0]) s = steps[q][1];
+    var dots = p >= 100 ? '' : '.'.repeat(Math.max(0, Math.floor(t * 3) % 4));
+    st.textContent = s + dots; st.className = p >= 100 ? 'blink' : '';
+    if (s !== lastStep) { if (lastStep) glitch(); lastStep = s; }
+    if (p >= 100 && !notified) {
+      notified = true;
+      setTimeout(function () {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage('eclipse-loader-done', '*');
+        }
+      }, 900);
+    }
+  }
+  function frame(now) {
+    var t = Math.max(0, (now - t0) / 1000), cyc = t % (DUR + HOLD), x = Math.min(1, cyc / DUR);
+    if (cyc < lastCyc) lastStep = '';
+    lastCyc = cyc;
+    var eased = x < 1 ? 1 - Math.pow(1 - x, 1.8) * (0.55 + 0.45 * Math.cos(x * 9) * (1 - x)) : 1;
+    setProgress(Math.max(0, Math.min(100, eased * 100)), t);
+    var flash = cyc > DUR ? Math.max(0, 1 - (cyc - DUR) * 1.1) : 0;   // diamond-ring flash when the load completes
+    draw(t, flash);
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  if (reduce) { setProgress(100, 0); draw(0.5, 0); } else requestAnimationFrame(frame);
+})();
+</script>

@@ -7,6 +7,12 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
+  <!-- Project Eclipse Boot Loader Overlay (from eclipse-loader.html) -->
+  <div id="eclipse-boot-overlay" class="boot-overlay" aria-label="Loading Project Eclipse">
+    <iframe src="/eclipse-loader.html" class="boot-iframe" title="Project Eclipse Boot Animation"></iframe>
+    <button id="btn-skip-boot" class="btn btn-secondary btn-sm boot-skip" type="button">Enter Sanctuary →</button>
+  </div>
+
   <div class="ambient-bg"></div>
 
   <!-- Top Navigation Bar -->
@@ -21,6 +27,7 @@
     <div class="topbar-actions" id="session-controls" hidden>
       <span class="pill pill-amber" id="hud-moves">Moves: 0</span>
       <span class="pill pill-plum" id="hud-rooms">Rooms: 0/5</span>
+      <button class="btn btn-ghost" id="btn-home" type="button">Topics</button>
       <button class="btn btn-ghost" id="btn-assessment" type="button">Learning Report</button>
       <button class="btn btn-ghost" id="btn-dev-inspector" type="button">Dev Inspector</button>
       <button class="btn btn-danger-ghost" id="btn-restart" type="button">Restart</button>
@@ -114,6 +121,16 @@
 
         <!-- Narrative History & Command Input -->
         <section class="console-card">
+          <div class="chat-companion-bar">
+            <div class="knight-stage" aria-live="polite">
+              <img id="knight-sprite" src="/assets/knights/knight_idle_chunky.gif" alt="Explorer Knight" class="knight-gif" />
+              <div class="knight-meta">
+                <span class="section-mini-label">EXPLORER COMPANION</span>
+                <span id="knight-action-label" class="knight-label">Ready</span>
+              </div>
+            </div>
+            <span class="pill pill-amber">CAIMEX Guide Active</span>
+          </div>
           <div id="narrative-log" class="narrative-log" aria-live="polite"></div>
 
           <div class="quick-commands">
